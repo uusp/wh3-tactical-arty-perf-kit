@@ -1,0 +1,5 @@
+pivot_enabled=true
+quota_volley=32
+quota_canshoot=32
+layout_per_tick=3
+path_work_budget=350
