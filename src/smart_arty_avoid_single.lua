@@ -16,17 +16,20 @@ local ARC_KEEP_COS_LIMIT = 0.64 -- ~50 deg half-angle before releasing script ta
 local ECHO_WINDOW_MS = 800
 
 local SPLASH_OR_SHOTGUN_PATTERNS = {
-    -- Shotguns / Canister / Blunderbuss / Flame troops (Vanilla + DEER24Cathay + OvN/TEB/CHD)
-    "iron_hail", "jade_hail", "blunderbuss", "grudge_raker", "leadbelcher",
-    "qintongpao", "penhuobing", "irondrake", "warpfire", "flamer",
-    "grenade", "globadier", "poison_wind", "iron_daemon", "shotgun", "canister",
-    -- Splash / Multi-barrel / Rocket / Mortar Artillery (excludes single-bolt snipers like grand_cannon / great_cannon / bolt_thrower / luminark)
+    -- Flamethrowers & Explosive Grenade / Poison-Wind troops (verified via db.pack main_units_tables & projectiles_tables)
+    "penhuobing", "irondrake", "warpfire", "flamer",
+    "outriders_1", "gunnery_mob_bombers", "deck_droppers_bombers", "globadier", "poison_wind",
+    -- Indirect / Explosive Splash Artillery (excludes single-bolt snipers & multi-pellet direct anti-large monster-melters like iron_hail/blunderbuss/organ_gun)
     "rocket", "fire_rain", "helstorm", "sky_junk",
-    "mortar", "dreadquake", "avalanche",
-    "organ_gun", "helblaster", "volley_gun", "deck_sweeper", "queen_bess",
+    "mortar", "dreadquake", "avalanche", "queen_bess",
     "flame_cannon", "magma_cannon",
     "plagueclaw", "trebuchet", "grudge_thrower", "rock_lobber",
     "screaming_skull", "casket", "hellcannon"
+}
+
+local SPLASH_EXCLUDE_PATTERNS = {
+    "irondrakes_2",     -- Trollhammer Torpedo (anti-large sniper)
+    "exalted_flamer"    -- Exalted Flamer of Tzeentch (anti-large single-entity killer)
 }
 
 local OMNI_ARC_PATTERNS = {
@@ -70,9 +73,17 @@ local function is_unit_eligible(u, uid)
     local utype = tostring(safe_call(function() return u:type() end) or ""):lower()
     local eligible = false
     for i = 1, #SPLASH_OR_SHOTGUN_PATTERNS do
-        if string.find(utype, SPLASH_OR_SHOTGUN_PATTERNS[i]) then
+        if string.find(utype, SPLASH_OR_SHOTGUN_PATTERNS[i], 1, true) then
             eligible = true
             break
+        end
+    end
+    if eligible then
+        for i = 1, #SPLASH_EXCLUDE_PATTERNS do
+            if string.find(utype, SPLASH_EXCLUDE_PATTERNS[i], 1, true) then
+                eligible = false
+                break
+            end
         end
     end
     local omni = false

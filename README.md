@@ -2,7 +2,7 @@
 
 一套面向《全面战争：战锤3》（*Total War: WARHAMMER III* `v9.0+`）的**火炮战术索敌状态机补丁、PFH5 二进制打包工具链、NTFS 硬链接多预设管理器**，以及基于 **Windows 线程指令指针（RIP）栈采样与 WDDM 显存遥测** 的万人攻城单核卡顿排雷实测报告。
 
-> **一键下载成品补丁包**：请直接前往右侧 [**Releases (`v1.0.0`)**](https://github.com/uusp/wh3-tactical-arty-perf-kit/releases/tag/v1.0.0) 下载 `WH3_9.0_TacticalArty_and_PerfKit_v1.0.0.zip`（同时提供启动器勾选版 `PFH5 Mod` 与引擎直载版 `PFH5 Movie`）。
+> **一键下载成品补丁包**：请直接前往右侧 [**Releases (`v1.1.0`)**](https://github.com/uusp/wh3-tactical-arty-perf-kit/releases/tag/v1.1.0) 下载 `WH3_9.0_TacticalArty_and_PerfKit_v1.1.0.zip`（同时提供启动器勾选版 `PFH5 Mod` 与引擎直载版 `PFH5 Movie`）。
 
 ---
 
@@ -10,7 +10,8 @@
 
 | 模块 | 文件 / 产物 | 解决的核心痛点 |
 | :--- | :--- | :--- |
-| **霰弹/溅射火炮自由射击防打单体 AI** | `src/smart_arty_avoid_single.lua`<br>`!smart_arty_avoid_single.pack` | 解决铁雹铳、焱霖火箭炮、天舟、地狱风暴火箭炮、风琴炮等在「自由开火」下浪费整轮齐射狂砸敌方单体领主/事务官、炸伤己方前排的顽疾；**100% 尊重玩家右键手动集火与坚守阵地状态**，零数据库表冲突，存档即插即用。 |
+| **全远程自由开火三轨智能择优 AI（v2.0 新增）** | `src/smart_ranged_tactics.lua`<br>`!smart_ranged_tactics.pack` | 将玩家远程细分为「普通弓弩/直瞄火枪」「爆炸面伤火炮/喷火手雷」「单发反大狙击炮」三轨：弓弩火枪自动跨过低价近战炮灰与召唤物，优先集火敌方法师、活跃炮兵/高价值远程（保留 `≤42m` 冲脸紧急自保与弹药差值直瞄视线遮挡自动拉黑）；并按 `db.pack` 弹道穿透与大体积碰撞盒机制对**铁雹铳/铅胃者（反大型单体特化）、混矮火铳（近距反大+中距方阵双模态）、矮人雷铳（穿透单群通用）**独立建模，不再误归入禁打单体。 |
+| **爆炸/火焰面伤火炮轻量防打单体 AI（v1.1 校准）** | `src/smart_arty_avoid_single.lua`<br>`!smart_arty_avoid_single.pack` | 仅针对真正的曲射高爆/火焰面伤单位（焱霖火箭炮、天舟、地狱风暴火箭炮、各类迫击炮、投石机、喷火铁龙卫、毒风手雷；已按 `projectiles_tables` 排除铁雹铳、巨魔锤鱼雷、崇高火妖、风琴炮等直瞄反大型单体杀器），在自由开火下避开 `≤12` 人单体转火 `≥24` 人密集方阵；**100% 尊重右键手动集火与坚守阵地状态**。 |
 | **9.0 哈什瓦（白虎）终战卡结算修复** | `!fix_bhashiva_final_battle_v2.pack` | 修复 `bhashiva/final_battle/battle_script.lua` 过场回调 `cam` 空引用断链及场外残余单位阻塞胜利判定的恶性死档问题。 |
 | **热门大包遗漏英文纯词条补完（2,776 条）** | `!!!!!!!!!!zh_cn_mods_supplement.pack` | 纯二进制 `UTF-16LE .loc` 字典补丁（**零第三方 Lua/XML 脚本覆盖**，上游模组更新绝不引发脚本回退报错），补齐 VCO、传奇人物、OvN、南方王国等模组漏翻词条。 |
 | **NTFS 硬链接多大型预设秒切器** | `tools/Switch-WH3ModPreset.ps1` | 利用同卷 NTFS HardLink 在 `<2s` 内切换「超凡帝国大合集 / 旧世界地图 / SFO / 肉鸽爬塔 / 纯原版」，**零额外磁盘占用**，首次运行通过 `manifest.txt` 与 PFH 包头自动锁定 270+ 个官方原版文件白名单。 |
@@ -18,9 +19,9 @@
 
 ---
 
-## 一、火炮自由射击重导向算法设计（`src/smart_arty_avoid_single.lua`）
+## 一、全远程三轨自由射击重导向算法设计（`src/smart_ranged_tactics.lua` & `src/smart_arty_avoid_single.lua`）
 
-全战系列原版自由开火（Fire-at-Will）默认优先锁定最先踏入射程的最近单位，导致敌方单骑领主/英雄冲锋时，后排火箭炮与霰弹枪把整轮高散布弹药倾泻在单模组目标上。
+全战系列原版自由开火（Fire-at-Will）默认优先锁定最先踏入射程的最近单位且缺乏战术价值矩阵，导致两个经典痛点：① 普通弓弩把箭雨全倾泻在前排奴隶鼠/召唤僵尸身上，任由后排敌方法师与高价值远程白嫖输出；② 后排曲射爆炸火箭炮/迫击炮盯着单骑冲锋的领主狂砸，浪费弹药还炸伤己方前排（注：`v1.1.0` 已对照 `db.pack/projectiles_tables` 弹丸穿透与碰撞盒机制，将**铁雹铳、铅胃者、巨魔锤鱼雷、崇高火妖、混矮火铳、矮人雷铳、风琴炮**等高破甲直瞄多弹丸/反大武器从「禁打单体」剥离，按 `not is_infantry()` 大体型碰撞盒给予反大型巨兽高优加权）。
 
 本模块以 `1800 ms` 低频心跳运行，核心约束是**绝不劫持玩家手操意图、绝不破坏坚守阵地（Guard Mode）导致炮兵推车前出送头**：
 
